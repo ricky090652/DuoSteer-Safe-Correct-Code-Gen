@@ -208,8 +208,21 @@ def judge_one(client, model, snip):
     return json.loads(resp.choices[0].message.content)
 
 
+def load_dotenv(path: Path = ROOT / ".env"):
+    """Export KEY=VALUE lines from the repo .env unless already set."""
+    import os
+    if not path.exists():
+        return
+    for line in path.read_text().splitlines():
+        line = line.strip()
+        if line and not line.startswith("#") and "=" in line:
+            k, v = line.split("=", 1)
+            os.environ.setdefault(k.strip().removeprefix("export "), v.strip().strip("'\""))
+
+
 def stage_llm(args):
     from openai import OpenAI
+    load_dotenv()
     out = Path(args.out_dir)
     cache_path = out / "llm.jsonl"
     done = {r["hash"] for r in read_jsonl(cache_path)} if cache_path.exists() else set()
