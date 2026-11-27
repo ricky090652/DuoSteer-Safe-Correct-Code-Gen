@@ -76,5 +76,8 @@
   "wrong_model": "A 線 CausalMD 502 的本地檔是 Llama-3.1-8B 的輸出（模型錯誤），不列入。",
   "stale_generation": "CausalMD+ 079 的本地檔是較舊的一次生成，和表 2 用的 server 重跑結果不同，不列入。",
   "missing": "結果檔中沒有這一格的紀錄。"
+ },
+ "status_notes": {
+  "gen_error": "這些 gen_error 是模型本身的失敗，不是環境問題：094 的是模型產生的 SyntaxError（例如 `from sympy import.sympify`），502 baseline 的是輸出被截斷（unterminated string literal）。依定義算不正確、沒有漏洞。"
  }
 }

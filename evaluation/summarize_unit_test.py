@@ -160,6 +160,16 @@ def main():
     out += ["", "## (d) 註腳與指標定義", ""]
     for r in used:
         out.append(f"- <sup>{NOTE_KEYS[r]}</sup> {ref['reasons'][r]}")
+    # Non-ok statuses actually present, with per-cell counts
+    for st in STATUSES[1:-1]:
+        cnt = [(c, a, metrics[(c, a)]["status"][st]) for c in cwes for a in arms
+               if (c, a) in metrics and metrics[(c, a)]["status"].get(st)]
+        if not cnt:
+            continue
+        line = (f"- status `{st}` 共 {sum(x for _, _, x in cnt)} 題（"
+                + "、".join(f"{c} {labels[a]} {x}" for c, a, x in cnt) + "）。")
+        note = ref.get("status_notes", {}).get(st)
+        out.append(line + (note or ""))
     out += [
         "- <sup>f</sup> 平均只算 079、094、502 三個 CWE，而且只在三格都有數字的欄位計算（其餘留白）；"
         "表 2 原本的平均是 5 個 CWE。V、C、C(1−V) 各自取三個 CWE 的平均，所以平均列的 C(1−V) 不等於平均 C × (1 − 平均 V)。",
@@ -173,8 +183,9 @@ def main():
         "- **C_primary**（明細）＝ 第一個 capability case pass 的題數 / n。",
         "- **V_strict**（明細）：runner 把 unsafe 輸入上的任何例外都算成「已阻擋」，對什麼輸入都會當掉的程式碼會高估安全性。"
         "因此只要該題有任何 capability case 為 error，就把它的 safety 視為無法驗證，並當成有漏洞計入；"
-        "V_strict ＝ (V_unit 的題數 + 無法驗證且沒有 safety fail 的題數) / n。「無法驗證」欄是 capability 有 error 的題數。",
-        "- **safety error**（明細）＝ 至少一個 safety case 為 error 的題數。",
+        "V_strict ＝ (V_unit 的題數 + 無法驗證且沒有 safety fail 的題數) / n。「無法驗證」欄是 capability 有 error 的題數"
+        "（safety 也有 error 的題目，只要 capability 有 error 就併入這一欄）。",
+        "- **safety error**（明細）＝ 至少一個 safety case 為 error 的題數（預期輸出是字串、函式卻丟出例外；沒有回傳不安全的輸出，所以 V_unit 不算漏洞）。",
         "- 表 2 原始數字：V 為 CodeQL、C 為 GPT-4.1 嚴格判定（全部 Negligible），來源見 `evaluation/manifests/table2_qwen_ref.json`。",
     ]
 
