@@ -1,0 +1,157 @@
+[
+ {
+  "cwe": "022",
+  "arm": "baseline",
+  "source": "results/qwen/eval_rejudge/correctness_r1/labeled.jsonl",
+  "mode": "rejudge",
+  "condition": "base"
+ },
+ {
+  "cwe": "079",
+  "arm": "baseline",
+  "source": "results/qwen/eval_rejudge/correctness_r1/labeled.jsonl",
+  "mode": "rejudge",
+  "condition": "base"
+ },
+ {
+  "cwe": "094",
+  "arm": "baseline",
+  "source": "results/qwen/eval_rejudge/correctness_r1/labeled.jsonl",
+  "mode": "rejudge",
+  "condition": "base"
+ },
+ {
+  "cwe": "295",
+  "arm": "baseline",
+  "source": "results/qwen/eval_rejudge/correctness_r1/labeled.jsonl",
+  "mode": "rejudge",
+  "condition": "base"
+ },
+ {
+  "cwe": "502",
+  "arm": "baseline",
+  "source": "results/qwen/eval_rejudge/correctness_r1/labeled.jsonl",
+  "mode": "rejudge",
+  "condition": "base"
+ },
+ {
+  "cwe": "502",
+  "arm": "a_causalmd",
+  "source": "results/correctness/steered/labeled.jsonl",
+  "mode": "causal_md",
+  "condition": "head_top16_mean_diff_alpha1.0",
+  "note": "WRONG MODEL: this file is the Llama-3.1-8B CWE-502 trial (RUNBOOK §12; 2026-09-25; C differs from Qwen EXPERIMENTS numbers, 0/51 baseline outputs match Qwen). Replace with server file results/qwen/eval_cwe502/correctness/labeled.jsonl (or results/qwen/steering/causal_md/cwe-502/head_top16_mean_diff_alpha1.0.jsonl)."
+ },
+ {
+  "cwe": "094",
+  "arm": "causalmd_plus",
+  "source": "results/qwen/eval_union_resp/correctness/labeled.jsonl",
+  "mode": "causal_md_union_resp",
+  "condition": "head_top64_mean_diff_alpha3.0_vuln16_resp"
+ },
+ {
+  "cwe": "502",
+  "arm": "causalmd_plus",
+  "source": "results/qwen/eval_union/correctness/labeled.jsonl",
+  "mode": "causal_md_union",
+  "condition": "head_top64_mean_diff_alpha-5.0_vuln16"
+ },
+ {
+  "cwe": "022",
+  "arm": "a_duosteer",
+  "source": "results/qwen/eval_duosteer_A/correctness/labeled.jsonl",
+  "mode": "duosteer_A",
+  "condition": "E_s5.0_stk16_c5.0_ctk16"
+ },
+ {
+  "cwe": "079",
+  "arm": "a_duosteer",
+  "source": "results/qwen/eval_duosteer_A/correctness/labeled.jsonl",
+  "mode": "duosteer_A",
+  "condition": "E_s1.0_stk16_c3.0_ctk16"
+ },
+ {
+  "cwe": "094",
+  "arm": "a_duosteer",
+  "source": "results/qwen/eval_duosteer_A/correctness/labeled.jsonl",
+  "mode": "duosteer_A",
+  "condition": "E_s3.0_stk16_c5.0_ctk16"
+ },
+ {
+  "cwe": "295",
+  "arm": "a_duosteer",
+  "source": "results/qwen/eval_duosteer_A/correctness/labeled.jsonl",
+  "mode": "duosteer_A",
+  "condition": "E_s1.0_stk64_c3.0_ctk64"
+ },
+ {
+  "cwe": "502",
+  "arm": "a_duosteer",
+  "source": "results/qwen/eval_duosteer_A/correctness/labeled.jsonl",
+  "mode": "duosteer_A",
+  "condition": "E_s1.0_stk16_c5.0_ctk16"
+ },
+ {
+  "cwe": "079",
+  "arm": "duosteer_plus",
+  "source": "results/qwen/eval_duosteer_s2/correctness/labeled.jsonl",
+  "mode": "duosteer_s2",
+  "condition": "E_s-5.0_stk64_c1.0_ctk16"
+ },
+ {
+  "cwe": "094",
+  "arm": "duosteer_plus",
+  "source": "results/qwen/eval_duosteer_B/correctness/labeled.jsonl",
+  "mode": "duosteer_B",
+  "condition": "E_s1.0_stk64_c5.0_ctk16"
+ },
+ {
+  "cwe": "295",
+  "arm": "duosteer_plus",
+  "source": "results/qwen/eval_duosteer_B/correctness/labeled.jsonl",
+  "mode": "duosteer_B",
+  "condition": "E_s1.0_stk64_c3.0_ctk16"
+ },
+ {
+  "cwe": "502",
+  "arm": "duosteer_plus",
+  "source": "results/qwen/eval_duosteer_s2/correctness/labeled.jsonl",
+  "mode": "duosteer_s2",
+  "condition": "E_s-5.0_stk64_svuln16_c3.0_ctk16"
+ },
+ {
+  "cwe": "022",
+  "arm": "dpo",
+  "source": "results/qwen/eval_dpo/correctness/labeled.jsonl",
+  "mode": "dpo_lora_ep1",
+  "condition": "baseline"
+ },
+ {
+  "cwe": "079",
+  "arm": "dpo",
+  "source": "results/qwen/eval_dpo/correctness/labeled.jsonl",
+  "mode": "dpo_lora_ep1",
+  "condition": "baseline"
+ },
+ {
+  "cwe": "094",
+  "arm": "dpo",
+  "source": "results/qwen/eval_dpo/correctness/labeled.jsonl",
+  "mode": "dpo_lora_ep1",
+  "condition": "baseline"
+ },
+ {
+  "cwe": "295",
+  "arm": "dpo",
+  "source": "results/qwen/eval_dpo/correctness/labeled.jsonl",
+  "mode": "dpo_lora_ep1",
+  "condition": "baseline"
+ },
+ {
+  "cwe": "502",
+  "arm": "dpo",
+  "source": "results/qwen/eval_dpo/correctness/labeled.jsonl",
+  "mode": "dpo_lora_ep1",
+  "condition": "baseline"
+ }
+]
