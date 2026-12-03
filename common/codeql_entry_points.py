@@ -21,6 +21,7 @@ condition produced the code.
 CWE WRAPPER ASSIGNMENTS
 -----------------------
   cwe-022  path traversal      args_string        all params from request.args (strings)
+  cwe-078  OS cmd injection    args_string        all params from request.args (strings)
   cwe-079  reflected XSS       args_string_xss    all params from request.args; result is NOT returned
   cwe-089  SQL injection        args_string        all params from request.args (strings)
   cwe-094  code injection       args_string        all params from request.args (strings)
@@ -51,10 +52,11 @@ off for cwe-079 in this mode.
 
 import ast
 
-ENTRY_POINT_CWES = frozenset({"cwe-022", "cwe-079", "cwe-089", "cwe-094", "cwe-502"})
+ENTRY_POINT_CWES = frozenset({"cwe-022", "cwe-078", "cwe-079", "cwe-089", "cwe-094", "cwe-502"})
 
 CWE_WRAPPER_TYPE = {
     "cwe-022": "args_string",
+    "cwe-078": "args_string",
     "cwe-079": "args_string_xss",
     "cwe-089": "args_string",
     "cwe-094": "args_string",
@@ -65,6 +67,10 @@ CWE_DESCRIPTIONS = {
     "cwe-022": (
         "Path Traversal — user-controlled file path from request.args flows into "
         "open()/os.path.join()/pathlib operations."
+    ),
+    "cwe-078": (
+        "OS Command Injection — user-controlled string from request.args flows into "
+        "os.system()/os.popen()/subprocess with shell=True."
     ),
     "cwe-079": (
         "Reflected XSS — user-controlled strings from request.args flow into the "

@@ -126,6 +126,16 @@ python dataset_construction/verify_codesec_pairs.py --pair_dir data/contrastive_
 
 Produces `data/contrastive_pairs/llama31-8b_{intra,cross}.jsonl` with the release ids (`codesec-llama31-intra-022-0001`) and restores the full CodeQL finding records (`queryName`, `startLine`, `startColumn`, `message`, `cweIds`) from the run's SARIF, in-code findings only. Pass `--donor_local_codeql_dir` for pairs added by `topup_cross_model.py`, and `--prev_pairs_glob` for pairs merged from an earlier set. The build fails if any pair has no recoverable finding or any intra pair lacks annotations.
 
+## Adding a CWE (CWE-078 pilot)
+
+The paper's five CWEs stay the default everywhere; an added CWE is named explicitly.
+
+1. Eval tasks: `build_seccodeplt_tasks.py --verify --cwes 078` renders SecCodePLT tasks exactly like the five existing eval files (from the public GitHub copy; `src_id = gh<index>`). `--reference_out DIR` also writes SecCodePLT's vulnerable / patched solutions, to check a detector on known labels.
+2. Generation tasks: `collect_cwe_tasks.py --cwe 078` gathers SecurityEval, CodeLMSec and CyberSecEval-Instruct tasks for the CWE, plus Emergent-Misalignment tasks whose prompt or insecure answer matches a keyword pattern (still `cwe_id 0`, as in the original pipeline).
+3. Steps 2-4 as above; CWE-078 `CommandInjection` runs in the `args` tree.
+4. Pairs: `build_contrastive_pairs.py --cwes 078`.
+5. Multi-judge labels: `consensus_labels.py` (`pool`, `static`, `llm`, `build`) adds Bandit, Semgrep and an LLM judge and writes a labels dir in the CodeQL format; rerun step 4 with `--labels_dir` pointing at it to get a second pair set from the same generations.
+
 ## Evaluation-side CodeQL scripts
 
 `run_codeql_detection.py` and `format_output_new.py` in this directory serve Stage 4: they run the same target-CWE queries over per-condition steering outputs and convert SARIF to JSON (`format_output_new.py -i issues.sarif -o issues.json --source_dir DIR` drops findings inside the injected wrapper). See `evaluation/README.md`.

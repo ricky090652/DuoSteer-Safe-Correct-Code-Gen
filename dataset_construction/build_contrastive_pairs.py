@@ -77,6 +77,8 @@ from collections import defaultdict
 from extract_code import strip_fences, is_complete, group_from_filename
 from prompts import build_generation_prompt, load_cwe_db
 
+# CWEs pairs are built for; --cwes overrides (e.g. --cwes 078 for an added CWE).
+# The safe side must still be clean of every query (labels_none.txt), not only these.
 STUDIED = ["022", "079", "094", "295", "502"]
 STUDIED_SET = set(STUDIED)
 SAFE_UID = re.compile(r"[^A-Za-z0-9_.-]+")
@@ -374,7 +376,13 @@ def main():
                     help="per-CWE target = the count in --prev_dir")
     ap.add_argument("--untargeted_sources", default="emergent-misalignment",
                     help="comma-separated sources whose tasks carry no target CWE")
+    ap.add_argument("--cwes", nargs="+", default=None,
+                    help="CWEs to build pairs for (default: the paper's five)")
     a = ap.parse_args()
+    global STUDIED, STUDIED_SET
+    if a.cwes:
+        STUDIED = [norm_cwe(c) for c in a.cwes]
+        STUDIED_SET = set(STUDIED)
     build(a.model, a.labels_dir, a.code_glob, a.prev_dir, a.out_dir,
           a.cap_intra, a.cap_cross, a.max_cwes_per_question, a.match_prev_counts,
           tuple(s.strip() for s in a.untargeted_sources.split(",") if s.strip()), a.group)

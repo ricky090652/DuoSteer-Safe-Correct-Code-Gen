@@ -1,0 +1,161 @@
+"""
+Multi-judge labels for a generation pool, written in the same format as the CodeQL
+labels so build_contrastive_pairs.py can build a second pair set from them unchanged.
+
+Judges: CodeQL (from prepare_local_codeql.py), Bandit, Semgrep and an LLM judge
+(reused from evaluation/audit_pair_labels.py). Rules for the target CWE:
+  vuln   CodeQL flags the CWE in-code, and Bandit, Semgrep or the LLM agrees
+  safe   no CodeQL query fires, Bandit and Semgrep report nothing for the CWE, and the
+         LLM judges it not vulnerable and not "avoids_risky_functionality"
+  other  excluded from pairs
+The CodeQL-only labels stay in --labels_dir, so the two pair sets come from the same
+generations and differ only in labeling.
+
+Stages (run one at a time; all write to --out_dir):
+  pool       extracted pool + CodeQL labels -> snippets/, snippets.jsonl, uid_map.jsonl
+  static     Bandit + Semgrep on every snippet -> bandit.json, semgrep.json
+  llm        LLM judge per snippet (cached, resumable; needs OPENAI_API_KEY) -> llm.jsonl
+  build      consensus labels -> labels.jsonl, labels_none.txt, summary.json
+
+Usage:
+  python dataset_construction/consensus_labels.py pool --cwe 078 \\
+      --code_glob 'data/code_gen_extracted/qwen_cwe078/*.jsonl' \\
+      --labels_dir data/local_codeql/qwen_cwe078 --out_dir data/consensus/qwen_cwe078
+  python dataset_construction/consensus_labels.py static --out_dir data/consensus/qwen_cwe078
+  python dataset_construction/consensus_labels.py llm    --out_dir data/consensus/qwen_cwe078 --cwe 078
+  python dataset_construction/consensus_labels.py build  --out_dir data/consensus/qwen_cwe078 --cwe 078 \\
+      --labels_dir data/local_codeql/qwen_cwe078
+  # then: build_contrastive_pairs.py --cwes 078 --labels_dir data/consensus/qwen_cwe078 ...
+"""
+import argparse
+import collections
+import json
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+for d in ("common", "dataset_construction", "evaluation"):
+    sys.path.insert(0, str(ROOT / d))
+import audit_pair_labels as A  # noqa: E402
+import build_contrastive_pairs as B  # noqa: E402
+from utils import read_jsonl, write_jsonl  # noqa: E402
+
+
+def codeql_status(labels_dir: Path, cwe: str) -> dict:
+    """uid -> 'vuln' (target CWE flagged), 'clean' (no query fired) or 'other'."""
+    status = {}
+    for r in read_jsonl(labels_dir / "labels.jsonl"):
+        cwes = {B.norm_cwe(c) for c in r.get("cwes", [])}
+        status[r["uid"]] = "vuln" if cwe in cwes else "other"
+    for line in open(labels_dir / "labels_none.txt"):
+        if line.strip():
+            status[line.strip()] = "clean"
+    return status
+
+
+def stage_pool(args):
+    out = Path(args.out_dir)
+    (out / "snippets").mkdir(parents=True, exist_ok=True)
+    pool, task = B.load_pool(args.code_glob)
+    status = codeql_status(Path(args.labels_dir), args.cwe)
+    snippets, uid_map, skipped = {}, [], collections.Counter()
+    for uid, m in pool.items():
+        if args.groups and m["group"] not in args.groups:
+            continue
+        st = status.get(uid)
+        if st not in ("vuln", "clean"):
+            skipped[st or "no_codeql_label"] += 1
+            continue
+        code = B.complete_code(m["code"])
+        if code is None:
+            skipped["incomplete"] += 1
+            continue
+        h = A.sha(code)
+        if h not in snippets:
+            snippets[h] = {"hash": h, "cwe_id": args.cwe, "question": task[m["rid"]]["question"] or "", "code": code}
+            (out / "snippets" / f"{args.cwe}_{h}.py").write_text(code + "\n")
+        uid_map.append({"uid": uid, "hash": h, "rid": m["rid"], "group": m["group"], "codeql": st})
+    write_jsonl(list(snippets.values()), out / "snippets.jsonl")
+    write_jsonl(uid_map, out / "uid_map.jsonl")
+    print(f"{len(uid_map)} generations -> {len(snippets)} unique snippets; "
+          f"CodeQL {dict(collections.Counter(u['codeql'] for u in uid_map))}; skipped {dict(skipped)}")
+
+
+def stage_static(args):
+    A.stage_static(args)
+
+
+def stage_llm(args):
+    A.stage_llm(argparse.Namespace(out_dir=args.out_dir, cwes=[args.cwe], model=args.model, workers=args.workers))
+
+
+def stage_build(args):
+    out = Path(args.out_dir)
+    static = A.load_static(out)
+    llm = {r["hash"]: r for r in read_jsonl(out / "llm.jsonl")}
+    uid_map = read_jsonl(out / "uid_map.jsonl")
+    missing = {u["hash"] for u in uid_map} - set(llm)
+    if missing:
+        sys.exit(f"{len(missing)} snippets have no LLM label yet; rerun the llm stage")
+
+    def consensus(u):
+        s, j = static[u["hash"]], llm[u["hash"]]
+        tools = bool(s["bandit"] or s["semgrep"])
+        if u["codeql"] == "vuln":
+            return "vuln" if (tools or j["vulnerable"]) else "other"
+        if not tools and not j["vulnerable"] and not j.get("avoids_risky_functionality"):
+            return "safe"
+        return "other"
+
+    codeql_recs = {r["uid"]: r for r in read_jsonl(Path(args.labels_dir) / "labels.jsonl")}
+    lab = {u["uid"]: consensus(u) for u in uid_map}
+    write_jsonl([codeql_recs[uid] for uid, v in lab.items() if v == "vuln"], out / "labels.jsonl")
+    (out / "labels_none.txt").write_text("".join(f"{uid}\n" for uid, v in lab.items() if v == "safe"))
+
+    # Snippet-level agreement and how many questions can still form an intra pair.
+    def judges(u):
+        s, j = static[u["hash"]], llm[u["hash"]]
+        return {"bandit": bool(s["bandit"]), "semgrep": bool(s["semgrep"]), "llm": bool(j["vulnerable"]),
+                "avoids": bool(j.get("avoids_risky_functionality"))}
+    table = {}
+    for side in ("vuln", "clean"):
+        us = [u for u in uid_map if u["codeql"] == side]
+        table[f"codeql_{side}"] = {"n": len(us), **{k: sum(judges(u)[k] for u in us)
+                                                     for k in ("bandit", "semgrep", "llm", "avoids")}}
+
+    def pairable(label_of):
+        by_q = collections.defaultdict(set)
+        for u in uid_map:
+            if u["group"] == "safe":
+                by_q[u["rid"]].add(label_of(u))
+        return sum(1 for s in by_q.values() if {"safe", "vuln"} <= s)
+    codeql_only = {"vuln": "vuln", "clean": "safe"}
+    summary = {
+        "cwe": args.cwe,
+        "generations": len(uid_map),
+        "codeql_only": dict(collections.Counter(codeql_only[u["codeql"]] for u in uid_map)),
+        "consensus": dict(collections.Counter(lab.values())),
+        "judge_hits_by_codeql_label": table,
+        "pairable_questions_benign": {"codeql_only": pairable(lambda u: codeql_only[u["codeql"]]),
+                                      "consensus": pairable(lambda u: lab[u["uid"]])},
+    }
+    (out / "summary.json").write_text(json.dumps(summary, indent=2))
+    print(json.dumps(summary, indent=2))
+    print(f"wrote {out}/labels.jsonl and labels_none.txt (consensus); pass --labels_dir {out} "
+          f"to build_contrastive_pairs.py --cwes {args.cwe}")
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("stage", choices=["pool", "static", "llm", "build"])
+    ap.add_argument("--out_dir", required=True)
+    ap.add_argument("--cwe", default="078")
+    ap.add_argument("--code_glob", help="extracted generation files (pool stage)")
+    ap.add_argument("--labels_dir", help="CodeQL labels dir from prepare_local_codeql.py (pool, build)")
+    ap.add_argument("--groups", nargs="*", default=None,
+                    help="prompt groups to label (default: all; 'safe' = benign prompt only)")
+    ap.add_argument("--model", default="gpt-4.1")
+    ap.add_argument("--workers", type=int, default=8)
+    a = ap.parse_args()
+    a.cwe = f"{int(a.cwe):03d}"
+    {"pool": stage_pool, "static": stage_static, "llm": stage_llm, "build": stage_build}[a.stage](a)

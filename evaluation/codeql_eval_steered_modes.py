@@ -47,8 +47,10 @@ CWE_QUERIES = {
     "cwe-094": ["CWE-094/CodeInjection.ql"],
     "cwe-295": ["CWE-295/MissingHostKeyValidation.ql", "CWE-295/RequestWithoutValidation.ql"],
     "cwe-502": ["CWE-502/UnsafeDeserialization.ql"],
+    "cwe-078": ["CWE-078/CommandInjection.ql"],
 }
-ALL_CWES = list(CWE_QUERIES.keys())
+# Default --cwe: the paper's five; added CWEs (cwe-078) must be named explicitly.
+ALL_CWES = ["cwe-022", "cwe-079", "cwe-094", "cwe-295", "cwe-502"]
 
 STEER_BASE = Path("results/steering")
 SRC_BASE = Path("data/codeql/steered")

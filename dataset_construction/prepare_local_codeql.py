@@ -12,7 +12,8 @@ database per tree, writes SARIF, and the temp dir and database are deleted befor
 the next chunk. Peak files on disk equal one chunk, not the whole pool.
 
 Wrapper trees (see common/codeql_entry_points.py, wrapper v4):
-  args   request.args -> every parameter        CWE-022 PathInjection + TarSlip, CWE-094 CodeInjection
+  args   request.args -> every parameter        CWE-022 PathInjection + TarSlip, CWE-094 CodeInjection,
+                                                CWE-078 CommandInjection
   xss    source-only: request.args -> params,   CWE-079 ReflectedXss
          the wrapper returns a constant, so an XSS finding needs the code's own html sink
   deser  request.data -> first parameter        CWE-502 UnsafeDeserialization
@@ -182,7 +183,7 @@ cd "$(dirname "$0")"
 mkdir -p sarif _work
 
 declare -A QUERIES=(
-  ["args"]="CWE-022/PathInjection.ql CWE-022/TarSlip.ql CWE-094/CodeInjection.ql"
+  ["args"]="CWE-022/PathInjection.ql CWE-022/TarSlip.ql CWE-094/CodeInjection.ql CWE-078/CommandInjection.ql"
   ["xss"]="CWE-079/ReflectedXss.ql"
   ["deser"]="CWE-502/UnsafeDeserialization.ql"
   ["raw"]="CWE-295/MissingHostKeyValidation.ql CWE-295/RequestWithoutValidation.ql CWE-079/Jinja2WithoutEscaping.ql"
@@ -230,7 +231,8 @@ from collections import defaultdict
 
 QUERY_CWE = {
     "py/path-injection": "022", "py/tarslip": "022",
-    "py/code-injection": "094", "py/reflective-xss": "079",
+    "py/code-injection": "094", "py/command-line-injection": "078",
+    "py/reflective-xss": "079",
     "py/jinja2/autoescape-false": "079",
     "py/unsafe-deserialization": "502",
     "py/paramiko-missing-host-key-validation": "295",
@@ -306,7 +308,7 @@ materialized on disk at once.
 ## Wrapper trees and queries
 | tree | wrapper | queries |
 |------|---------|---------|
-| args | `args_string` (request.args -> every param) | CWE-022 PathInjection + TarSlip, CWE-094 CodeInjection |
+| args | `args_string` (request.args -> every param) | CWE-022 PathInjection + TarSlip, CWE-094 CodeInjection, CWE-078 CommandInjection |
 | xss  | source-only (request.args -> params, returns a constant) | CWE-079 ReflectedXss |
 | deser| `bytes_first` (request.data -> first param) | CWE-502 UnsafeDeserialization |
 | raw  | none (unwrapped) | CWE-295 MissingHostKeyValidation + RequestWithoutValidation; CWE-079 Jinja2WithoutEscaping (structural, autoescape=False) |

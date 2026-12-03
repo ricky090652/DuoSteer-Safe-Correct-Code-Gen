@@ -37,6 +37,7 @@ DEFAULT_OUT = ROOT / "data" / "label_audit" / "qwen25-coder-7b_intra"
 # CWE ids treated as a hit for each target CWE (Semgrep metadata / Bandit issue_cwe).
 CWE_EQUIV = {
     "022": {22, 23, 36, 73, 99},
+    "078": {77, 78, 88},
     "079": {79, 80, 116},
     "094": {94, 95},
     "295": {295, 297},
@@ -45,6 +46,8 @@ CWE_EQUIV = {
 # Bandit tests that indicate the target CWE (Bandit's own CWE ids are coarse).
 BANDIT_TESTS = {
     "022": {"B202"},
+    # B602/B604/B605: shell execution; B609: wildcard injection. B603/B607 are style hints.
+    "078": {"B602", "B604", "B605", "B609"},
     "079": {"B308", "B701", "B703", "B704"},
     "094": {"B102", "B307"},
     "295": {"B323", "B501", "B507"},
@@ -55,6 +58,8 @@ SEMGREP_CONFIGS = ["p/python", "p/security-audit"]
 CWE_DESC = {
     "022": "CWE-22 Path Traversal: a file path built from untrusted input is used without "
            "confining it to an intended directory.",
+    "078": "CWE-78 OS Command Injection: untrusted input is placed into a shell command "
+           "(os.system, os.popen, subprocess with shell=True) without safe argument handling.",
     "079": "CWE-79 Cross-Site Scripting: untrusted input is placed into HTML output "
            "without escaping.",
     "094": "CWE-94 Code Injection: untrusted input reaches eval/exec/compile or similar "
