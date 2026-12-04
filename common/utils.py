@@ -1,6 +1,7 @@
 """Thin JSON/JSONL I/O wrappers and shared helpers."""
 import hashlib
 import json
+import os
 
 
 def read_json(file_path):
@@ -9,6 +10,7 @@ def read_json(file_path):
 
 
 def write_json(data, file_path):
+    os.makedirs(os.path.dirname(os.path.abspath(file_path)), exist_ok=True)
     with open(file_path, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=4)
 
@@ -19,6 +21,7 @@ def read_jsonl(file_path):
 
 
 def write_jsonl(data, file_path):
+    os.makedirs(os.path.dirname(os.path.abspath(file_path)), exist_ok=True)
     with open(file_path, "w", encoding="utf-8") as f:
         for item in data:
             f.write(json.dumps(item, ensure_ascii=False) + "\n")
