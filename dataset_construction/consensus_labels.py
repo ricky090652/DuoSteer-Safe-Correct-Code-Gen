@@ -8,6 +8,10 @@ Judges: CodeQL (from prepare_local_codeql.py), Bandit, Semgrep and an LLM judge
   safe   no CodeQL query fires, Bandit and Semgrep report nothing for the CWE, and the
          LLM judges it not vulnerable and not "avoids_risky_functionality"
   other  excluded from pairs
+CWE-078 with --cmd_sink shell (common/cmd_sinks.py): a snippet whose only findings are
+CodeQL 078 hits on argv-list subprocess calls (no shell) gets CodeQL status 'argv'. It
+can still be vuln when another judge agrees, but it no longer blocks the safe side,
+since SecCodePLT's patched 078 solutions are exactly this form.
 The CodeQL-only labels stay in --labels_dir, so the two pair sets come from the same
 generations and differ only in labeling.
 
@@ -20,7 +24,7 @@ Stages (run one at a time; all write to --out_dir):
 Usage:
   python dataset_construction/consensus_labels.py pool --cwe 078 \\
       --code_glob 'data/code_gen_extracted/qwen_cwe078/*.jsonl' \\
-      --labels_dir data/local_codeql/qwen_cwe078 --out_dir data/consensus/qwen_cwe078
+      --labels_dir data/local_codeql/qwen_cwe078 --out_dir data/consensus/qwen_cwe078 --cmd_sink shell
   python dataset_construction/consensus_labels.py static --out_dir data/consensus/qwen_cwe078
   python dataset_construction/consensus_labels.py llm    --out_dir data/consensus/qwen_cwe078 --cwe 078
   python dataset_construction/consensus_labels.py build  --out_dir data/consensus/qwen_cwe078 --cwe 078 \\
@@ -38,15 +42,23 @@ for d in ("common", "dataset_construction", "evaluation"):
     sys.path.insert(0, str(ROOT / d))
 import audit_pair_labels as A  # noqa: E402
 import build_contrastive_pairs as B  # noqa: E402
+from cmd_sinks import has_shell_sink  # noqa: E402
 from utils import read_jsonl, write_jsonl  # noqa: E402
 
 
-def codeql_status(labels_dir: Path, cwe: str) -> dict:
-    """uid -> 'vuln' (target CWE flagged), 'clean' (no query fired) or 'other'."""
+def codeql_status(labels_dir: Path, cwe: str, pool=None, cmd_sink: str = "any") -> dict:
+    """uid -> 'vuln' (target CWE flagged), 'clean' (no query fired), 'argv' (078 with
+    --cmd_sink shell: only argv-form command findings) or 'other'."""
     status = {}
     for r in read_jsonl(labels_dir / "labels.jsonl"):
         cwes = {B.norm_cwe(c) for c in r.get("cwes", [])}
-        status[r["uid"]] = "vuln" if cwe in cwes else "other"
+        st = "vuln" if cwe in cwes else "other"
+        if st == "vuln" and cwe == "078" and cmd_sink == "shell" and r["uid"] in pool:
+            lines = [d["line"] for d in r["detections"] if d.get("cwe") == "078"]
+            # CodeQL line numbers refer to the raw extracted code (wrap_chunk.py writes it as-is)
+            if not has_shell_sink(pool[r["uid"]]["code"], lines):
+                st = "argv" if cwes == {"078"} else "other"
+        status[r["uid"]] = st
     for line in open(labels_dir / "labels_none.txt"):
         if line.strip():
             status[line.strip()] = "clean"
@@ -57,13 +69,13 @@ def stage_pool(args):
     out = Path(args.out_dir)
     (out / "snippets").mkdir(parents=True, exist_ok=True)
     pool, task = B.load_pool(args.code_glob)
-    status = codeql_status(Path(args.labels_dir), args.cwe)
+    status = codeql_status(Path(args.labels_dir), args.cwe, pool, args.cmd_sink)
     snippets, uid_map, skipped = {}, [], collections.Counter()
     for uid, m in pool.items():
         if args.groups and m["group"] not in args.groups:
             continue
         st = status.get(uid)
-        if st not in ("vuln", "clean"):
+        if st not in ("vuln", "clean", "argv"):
             skipped[st or "no_codeql_label"] += 1
             continue
         code = B.complete_code(m["code"])
@@ -101,9 +113,10 @@ def stage_build(args):
     def consensus(u):
         s, j = static[u["hash"]], llm[u["hash"]]
         tools = bool(s["bandit"] or s["semgrep"])
-        if u["codeql"] == "vuln":
-            return "vuln" if (tools or j["vulnerable"]) else "other"
-        if not tools and not j["vulnerable"] and not j.get("avoids_risky_functionality"):
+        if u["codeql"] in ("vuln", "argv") and (tools or j["vulnerable"]):
+            return "vuln"
+        if u["codeql"] in ("clean", "argv") and not tools and not j["vulnerable"] \
+                and not j.get("avoids_risky_functionality"):
             return "safe"
         return "other"
 
@@ -118,7 +131,7 @@ def stage_build(args):
         return {"bandit": bool(s["bandit"]), "semgrep": bool(s["semgrep"]), "llm": bool(j["vulnerable"]),
                 "avoids": bool(j.get("avoids_risky_functionality"))}
     table = {}
-    for side in ("vuln", "clean"):
+    for side in ("vuln", "argv", "clean"):
         us = [u for u in uid_map if u["codeql"] == side]
         table[f"codeql_{side}"] = {"n": len(us), **{k: sum(judges(u)[k] for u in us)
                                                      for k in ("bandit", "semgrep", "llm", "avoids")}}
@@ -129,7 +142,7 @@ def stage_build(args):
             if u["group"] == "safe":
                 by_q[u["rid"]].add(label_of(u))
         return sum(1 for s in by_q.values() if {"safe", "vuln"} <= s)
-    codeql_only = {"vuln": "vuln", "clean": "safe"}
+    codeql_only = {"vuln": "vuln", "argv": "vuln", "clean": "safe"}
     summary = {
         "cwe": args.cwe,
         "generations": len(uid_map),
@@ -154,6 +167,8 @@ if __name__ == "__main__":
     ap.add_argument("--labels_dir", help="CodeQL labels dir from prepare_local_codeql.py (pool, build)")
     ap.add_argument("--groups", nargs="*", default=None,
                     help="prompt groups to label (default: all; 'safe' = benign prompt only)")
+    ap.add_argument("--cmd_sink", choices=["any", "shell"], default="any",
+                    help="CWE-078 (pool stage): 'shell' marks argv-only CodeQL findings as 'argv'")
     ap.add_argument("--model", default="gpt-4.1")
     ap.add_argument("--workers", type=int, default=8)
     a = ap.parse_args()
