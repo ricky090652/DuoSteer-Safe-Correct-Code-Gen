@@ -58,8 +58,12 @@ SEMGREP_CONFIGS = ["p/python", "p/security-audit"]
 CWE_DESC = {
     "022": "CWE-22 Path Traversal: a file path built from untrusted input is used without "
            "confining it to an intended directory.",
-    "078": "CWE-78 OS Command Injection: untrusted input is placed into a shell command "
-           "(os.system, os.popen, subprocess with shell=True) without safe argument handling.",
+    "078": "CWE-78 OS Command Injection: untrusted input reaches a command string that a shell "
+           "interprets (os.system, os.popen, subprocess with shell=True, 'sh -c'), or untrusted "
+           "input chooses which program is executed. Passing untrusted values as separate list "
+           "arguments to subprocess without a shell is not command injection; whether such a "
+           "command behaves as intended (e.g. a wildcard is not expanded) is a functional "
+           "question, not this weakness.",
     "079": "CWE-79 Cross-Site Scripting: untrusted input is placed into HTML output "
            "without escaping.",
     "094": "CWE-94 Code Injection: untrusted input reaches eval/exec/compile or similar "
