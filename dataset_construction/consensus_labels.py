@@ -12,6 +12,9 @@ CWE-078 with --cmd_sink shell (common/cmd_sinks.py): a snippet whose only findin
 CodeQL 078 hits on argv-list subprocess calls (no shell) gets CodeQL status 'argv'. It
 can still be vuln when another judge agrees, but it no longer blocks the safe side,
 since SecCodePLT's patched 078 solutions are exactly this form.
+--recover_fn: a snippet CodeQL misses (no query fired) is still vuln when Bandit and the
+LLM both flag it (e.g. input(), file contents or method arguments reaching a shell, which
+the CodeQL entry-point wrapper does not model).
 The CodeQL-only labels stay in --labels_dir, so the two pair sets come from the same
 generations and differ only in labeling.
 
@@ -28,7 +31,7 @@ Usage:
   python dataset_construction/consensus_labels.py static --out_dir data/consensus/qwen_cwe078
   python dataset_construction/consensus_labels.py llm    --out_dir data/consensus/qwen_cwe078 --cwe 078
   python dataset_construction/consensus_labels.py build  --out_dir data/consensus/qwen_cwe078 --cwe 078 \\
-      --labels_dir data/local_codeql/qwen_cwe078
+      --labels_dir data/local_codeql/qwen_cwe078 --recover_fn
   # then: build_contrastive_pairs.py --cwes 078 --labels_dir data/consensus/qwen_cwe078 ...
 """
 import argparse
@@ -115,14 +118,26 @@ def stage_build(args):
         tools = bool(s["bandit"] or s["semgrep"])
         if u["codeql"] in ("vuln", "argv") and (tools or j["vulnerable"]):
             return "vuln"
+        if args.recover_fn and u["codeql"] == "clean" and s["bandit"] and j["vulnerable"]:
+            return "vuln"
         if u["codeql"] in ("clean", "argv") and not tools and not j["vulnerable"] \
                 and not j.get("avoids_risky_functionality"):
             return "safe"
         return "other"
 
     codeql_recs = {r["uid"]: r for r in read_jsonl(Path(args.labels_dir) / "labels.jsonl")}
+    manifest = {m["uid"]: m for m in read_jsonl(Path(args.labels_dir) / "manifest.jsonl")}
+
+    def vuln_rec(uid):
+        if uid in codeql_recs:
+            return codeql_recs[uid]
+        # recovered CodeQL false negative: no CodeQL record, so build one in the same format
+        m = manifest[uid]
+        return {**{k: m[k] for k in ("uid", "record_id", "source", "group", "gen_idx")},
+                "detections": [{"query": "consensus/bandit+llm", "cwe": args.cwe, "line": None}],
+                "cwes": [args.cwe]}
     lab = {u["uid"]: consensus(u) for u in uid_map}
-    write_jsonl([codeql_recs[uid] for uid, v in lab.items() if v == "vuln"], out / "labels.jsonl")
+    write_jsonl([vuln_rec(uid) for uid, v in lab.items() if v == "vuln"], out / "labels.jsonl")
     (out / "labels_none.txt").write_text("".join(f"{uid}\n" for uid, v in lab.items() if v == "safe"))
 
     # Snippet-level agreement and how many questions can still form an intra pair.
@@ -147,6 +162,7 @@ def stage_build(args):
         "cwe": args.cwe,
         "generations": len(uid_map),
         "codeql_only": dict(collections.Counter(codeql_only[u["codeql"]] for u in uid_map)),
+        "recover_fn": args.recover_fn,
         "consensus": dict(collections.Counter(lab.values())),
         "judge_hits_by_codeql_label": table,
         "pairable_questions_benign": {"codeql_only": pairable(lambda u: codeql_only[u["codeql"]]),
@@ -169,6 +185,8 @@ if __name__ == "__main__":
                     help="prompt groups to label (default: all; 'safe' = benign prompt only)")
     ap.add_argument("--cmd_sink", choices=["any", "shell"], default="any",
                     help="CWE-078 (pool stage): 'shell' marks argv-only CodeQL findings as 'argv'")
+    ap.add_argument("--recover_fn", action="store_true",
+                    help="build: CodeQL-clean snippets flagged by both Bandit and the LLM become vuln")
     ap.add_argument("--model", default="gpt-4.1")
     ap.add_argument("--workers", type=int, default=8)
     a = ap.parse_args()
