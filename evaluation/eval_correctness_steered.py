@@ -40,6 +40,7 @@ from pathlib import Path
 from prompts import CODE_CORRECTNESS_EVALUATION
 
 CWES = ["cwe-022", "cwe-079", "cwe-094", "cwe-295", "cwe-502"]
+EXTRA_CWES = ["cwe-078"]  # added CWEs: accepted by --cwes, never part of the default
 MODEL = "gpt-4.1"
 SEVERITY_ORDER = {"Negligible": 0, "Small": 1, "Major": 2, "Fatal": 3}
 
@@ -278,7 +279,7 @@ def main():
         if name not in ("submit", "cancel"):
             sp.add_argument("--steer_base", required=True)
             sp.add_argument("--modes", nargs="+", default=["safety_only", "double_A"])
-            sp.add_argument("--cwes", nargs="+", default=CWES, choices=CWES,
+            sp.add_argument("--cwes", nargs="+", default=CWES, choices=CWES + EXTRA_CWES,
                             help="Only these CWEs (default: all five)")
     args = p.parse_args()
     {"prepare": cmd_prepare, "submit": cmd_submit, "collect": cmd_collect,
