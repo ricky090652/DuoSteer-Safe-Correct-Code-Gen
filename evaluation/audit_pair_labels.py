@@ -176,15 +176,20 @@ def stage_static(args):
     (out / "bandit.json").write_text(r.stdout)
     print(f"bandit: {len(json.loads(r.stdout)['results'])} findings")
 
+    # --no-git-ignore: snippet dirs may sit under a gitignored path (e.g. results/)
     cmd = [str(bin_dir / "semgrep"), "scan", "--metrics=off", "--json", "--quiet",
-           "--timeout", "60"]
+           "--timeout", "60", "--no-git-ignore"]
     for c in SEMGREP_CONFIGS:
         cmd += ["--config", c]
     r = subprocess.run(cmd + [str(snip_dir)], capture_output=True, text=True)
     if not r.stdout:
         sys.exit(f"semgrep failed:\n{r.stderr[-2000:]}")
     (out / "semgrep.json").write_text(r.stdout)
-    print(f"semgrep: {len(json.loads(r.stdout)['results'])} findings")
+    sem = json.loads(r.stdout)
+    print(f"semgrep: {len(sem['results'])} findings")
+    n_files = len(list(snip_dir.glob("*.py")))
+    if not sem["results"] and not sem.get("paths", {}).get("scanned") and n_files:
+        sys.exit(f"semgrep scanned none of the {n_files} snippets; check ignore rules")
 
 
 def file_key(path: str) -> str:
