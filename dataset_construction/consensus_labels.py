@@ -10,8 +10,10 @@ Judges: CodeQL (from prepare_local_codeql.py), Bandit, Semgrep and an LLM judge
   other  excluded from pairs
 CWE-078 with --cmd_sink shell (common/cmd_sinks.py): a snippet whose only findings are
 CodeQL 078 hits on argv-list subprocess calls (no shell) gets CodeQL status 'argv'. It
-can still be vuln when another judge agrees, but it no longer blocks the safe side,
-since SecCodePLT's patched 078 solutions are exactly this form.
+is vuln only when the LLM also flags it (--argv_vuln llm, default; Semgrep's audit rules
+dangerous-subprocess-use / subprocess-injection fire on any non-constant argv list), and
+it no longer blocks the safe side, since SecCodePLT's patched 078 solutions are exactly
+this form. --argv_vuln any reproduces the first CWE-078 pair sets (any judge agreeing).
 --recover_fn: a snippet CodeQL misses (no query fired) is still vuln when Bandit and the
 LLM both flag it (e.g. input(), file contents or method arguments reaching a shell, which
 the CodeQL entry-point wrapper does not model).
@@ -116,7 +118,9 @@ def stage_build(args):
     def consensus(u):
         s, j = static[u["hash"]], llm[u["hash"]]
         tools = bool(s["bandit"] or s["semgrep"])
-        if u["codeql"] in ("vuln", "argv") and (tools or j["vulnerable"]):
+        if u["codeql"] == "vuln" and (tools or j["vulnerable"]):
+            return "vuln"
+        if u["codeql"] == "argv" and (j["vulnerable"] or (args.argv_vuln == "any" and tools)):
             return "vuln"
         if args.recover_fn and u["codeql"] == "clean" and s["bandit"] and j["vulnerable"]:
             return "vuln"
@@ -163,6 +167,7 @@ def stage_build(args):
         "generations": len(uid_map),
         "codeql_only": dict(collections.Counter(codeql_only[u["codeql"]] for u in uid_map)),
         "recover_fn": args.recover_fn,
+        "argv_vuln": args.argv_vuln,
         "consensus": dict(collections.Counter(lab.values())),
         "judge_hits_by_codeql_label": table,
         "pairable_questions_benign": {"codeql_only": pairable(lambda u: codeql_only[u["codeql"]]),
@@ -187,6 +192,8 @@ if __name__ == "__main__":
                     help="CWE-078 (pool stage): 'shell' marks argv-only CodeQL findings as 'argv'")
     ap.add_argument("--recover_fn", action="store_true",
                     help="build: CodeQL-clean snippets flagged by both Bandit and the LLM become vuln")
+    ap.add_argument("--argv_vuln", choices=["llm", "any"], default="llm",
+                    help="build: an argv-only snippet is vuln when the LLM flags it (llm) or any judge does (any)")
     ap.add_argument("--model", default="gpt-4.1")
     ap.add_argument("--workers", type=int, default=8)
     a = ap.parse_args()
