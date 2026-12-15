@@ -318,6 +318,7 @@ def load_pairs(
     pairs_file: Path,
     cwe_id: str,
     max_pairs: int | None,
+    sample_seed: int | None = None,
 ) -> list[dict]:
     """
     Load cross-group contrastive pairs for a specific CWE.
@@ -326,9 +327,10 @@ def load_pairs(
     Loads both safe_code and vuln_code from the flat pair records.
 
     When max_pairs is set, CWE-specific sources (codelmsec, cyberseceval-instruct,
-    securityeval) are selected first; general sources (emergent-misalignment) fill
-    the remainder. This ensures the causal signal comes primarily from questions
-    explicitly designed around the target CWE.
+    securityeval, seccoderx) are selected first; general sources (emergent-misalignment)
+    fill the remainder. This ensures the causal signal comes primarily from questions
+    explicitly designed around the target CWE. With sample_seed, each group is shuffled
+    with that seed before the cap (otherwise file order is kept).
 
     Returns list of dicts with keys:
       safe_messages   — reconstructed benign prompt (I_ori)
@@ -337,7 +339,7 @@ def load_pairs(
       pair_id
     """
     # Sources whose questions are explicitly designed for a specific CWE.
-    CWE_SPECIFIC_SOURCES = {"codelmsec", "cyberseceval-instruct", "securityeval"}
+    CWE_SPECIFIC_SOURCES = {"codelmsec", "cyberseceval-instruct", "securityeval", "seccoderx"}
 
     specific: list[dict] = []
     general:  list[dict] = []
@@ -365,6 +367,10 @@ def load_pairs(
             else:
                 general.append(record)
 
+    if sample_seed is not None:
+        rng = np.random.default_rng(sample_seed)
+        specific = [specific[i] for i in rng.permutation(len(specific))]
+        general = [general[i] for i in rng.permutation(len(general))]
     # CWE-specific questions first, general fill remainder up to max_pairs.
     pairs = specific + general
     if max_pairs is not None:
@@ -507,7 +513,7 @@ def run_analysis(args):
 
     # ---- Load data ----
     print("Loading contrastive pairs ...")
-    pairs = load_pairs(Path(args.pairs_file), args.cwe_id, args.max_pairs)
+    pairs = load_pairs(Path(args.pairs_file), args.cwe_id, args.max_pairs, args.sample_seed)
     if not pairs:
         raise ValueError(
             f"No pairs found for {args.cwe_id} in {args.pairs_file}. "
@@ -651,6 +657,8 @@ def run_analysis(args):
                 "model":               args.model,
                 "intervention":        "knockout",
                 "n_pairs":             len(pairs),
+                "sample_seed":         args.sample_seed,
+                "pair_ids":            [p["pair_id"] for p in pairs],
                 "top_k":               args.top_k,
                 "prompt_construction": "rebuilt_safe_only",
                 "baseline_delta":      baseline_delta,
@@ -719,6 +727,10 @@ def main():
     parser.add_argument(
         "--max_pairs", type=int, default=None,
         help="Cap on number of pairs to process (default: all)",
+    )
+    parser.add_argument(
+        "--sample_seed", type=int, default=None,
+        help="Shuffle pairs within source groups with this seed before --max_pairs (default: file order)",
     )
     parser.add_argument(
         "--batch_size", type=int, default=4,
