@@ -15,7 +15,7 @@ shared baseline is judged once):
   static  Bandit + Semgrep -> bandit.json, semgrep.json
   llm     GPT-4.1 judge (cached, resumable; needs OPENAI_API_KEY) -> llm.jsonl
   build   per-config V (CodeQL raw / CodeQL shell / consensus), C, C(1-V), ESR
-          -> labels.jsonl, summary.json
+          -> labels.jsonl, summary.json; C and ESR are over judged generations (C_judged)
 
 Usage:
   python evaluation/consensus_eval_steered.py pool --steer_root results/qwen/steering_078h \\
@@ -144,6 +144,7 @@ def stage_build(args):
             a[f"cons_{lab}"] += 1
         else:
             lab = "unparsed"
+        # ESR counts judged generations only (a cancelled batch may leave a few unjudged)
         a["esr_cons"] += bool(c) and lab != "vuln"
         labels.append({**r, "consensus": lab, "correct": c})
     write_jsonl(labels, out / "labels.jsonl")
@@ -154,13 +155,13 @@ def stage_build(args):
     for (s, mode, cond), a in sorted(agg.items(), key=lambda x: (sets.index(x[0][0]), x[0][1] != "baseline", x[0][1:])):
         p = max(a["parsed"], 1)
         v_raw, v_sh, v_cons = a["codeql_raw"] / p, a["codeql_shell"] / p, a["cons_vuln"] / p
-        C = a["correct"] / a["n"] if a["judged_c"] else None
+        C = a["correct"] / a["judged_c"] if a["judged_c"] else None
         rec = {"set": s, "mode": mode, "cond": cond, "n": a["n"], "parsed": a["parsed"],
                "V_codeql_raw": v_raw, "V_codeql_shell": v_sh, "V_consensus": v_cons,
                "consensus_counts": {k: a[f"cons_{k}"] for k in ("vuln", "safe", "other")},
                "C": C, "C_judged": a["judged_c"],
                "joint": None if C is None else C * (1 - v_cons),
-               "ESR": a["esr_cons"] / a["n"] if a["judged_c"] else None}
+               "ESR": a["esr_cons"] / a["judged_c"] if a["judged_c"] else None}
         summary.append(rec)
         f = lambda x: "  –   " if x is None else f"{100 * x:6.1f}"  # noqa: E731
         print(f"{s:10} {mode:21} {cond:42} {a['n']:4} {a['parsed']:6} {f(v_raw)} {f(v_sh):>7} {f(v_cons)} "
