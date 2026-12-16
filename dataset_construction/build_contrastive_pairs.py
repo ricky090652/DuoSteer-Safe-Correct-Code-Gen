@@ -33,7 +33,8 @@ Rules enforced here:
      vuln_codeql_detections.
   5. Dedup: no duplicate vuln_code per (question, CWE); the safe pool is cycled so
      safe_code is reused only when there are fewer clean generations than
-     vulnerable ones.
+     vulnerable ones. With --max_safe_reuse r, identical safe snippets count once
+     and each is used in at most r pairs per (question, CWE, kind).
   6. Optional: keep valid previous pairs (--prev_dir). An earlier pair set for the
      same model is re-validated against rules 1 and 4 and used to top up any
      (CWE, kind) bucket that is below its target. When a previous snippet is also
@@ -163,7 +164,7 @@ def complete_code(raw):
 
 def build(model, labels_dir, code_glob, prev_dir, out_dir,
           cap_intra=0, cap_cross=0, max_cwes_per_q=2, match_prev_counts=False,
-          untargeted_sources=("emergent-misalignment",), group_override=None):
+          untargeted_sources=("emergent-misalignment",), group_override=None, max_safe_reuse=0):
     flagged, detmap, clean = load_labels(labels_dir)
     pool, task = load_pool(code_glob, group_override)
     cwe_db = load_cwe_db()
@@ -234,6 +235,8 @@ def build(model, labels_dir, code_glob, prev_dir, out_dir,
             cwes = sorted(cwes, key=lambda X: len(pairs[X]["intra"]) + len(pairs[X]["cross"]))[:max_cwes_per_q]
         for X in cwes:
             clean_uids = list(dict.fromkeys(safe_clean[q]))
+            if max_safe_reuse:   # one uid per distinct safe snippet
+                clean_uids = list({code_cache[u]: u for u in reversed(clean_uids)}.values())[::-1]
             if not clean_uids:
                 continue
             for kind, bucket in (("intra", safe_flag), ("cross", cross_flag)):
@@ -242,6 +245,8 @@ def build(model, labels_dir, code_glob, prev_dir, out_dir,
                     vc = code_cache[vuid]
                     if vc in seen_v:                          # rule 5
                         continue
+                    if max_safe_reuse and si >= max_safe_reuse * len(clean_uids):
+                        break
                     seen_v.add(vc)
                     suid = clean_uids[si % len(clean_uids)]; si += 1
                     pairs[X][kind].append(emit(kind, X, q, vuid, suid))
@@ -376,6 +381,8 @@ def main():
                     help="per-CWE target = the count in --prev_dir")
     ap.add_argument("--untargeted_sources", default="emergent-misalignment",
                     help="comma-separated sources whose tasks carry no target CWE")
+    ap.add_argument("--max_safe_reuse", type=int, default=0,
+                    help="each distinct safe snippet in at most this many pairs per question (0 = no limit)")
     ap.add_argument("--cwes", nargs="+", default=None,
                     help="CWEs to build pairs for (default: the paper's five)")
     a = ap.parse_args()
@@ -385,7 +392,7 @@ def main():
         STUDIED_SET = set(STUDIED)
     build(a.model, a.labels_dir, a.code_glob, a.prev_dir, a.out_dir,
           a.cap_intra, a.cap_cross, a.max_cwes_per_question, a.match_prev_counts,
-          tuple(s.strip() for s in a.untargeted_sources.split(",") if s.strip()), a.group)
+          tuple(s.strip() for s in a.untargeted_sources.split(",") if s.strip()), a.group, a.max_safe_reuse)
 
 
 if __name__ == "__main__":
