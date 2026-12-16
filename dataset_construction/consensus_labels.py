@@ -254,7 +254,7 @@ def stage_build(args):
     # Snippet-level agreement and how many questions can still form an intra pair.
     def judges(u):
         s, j = static[u["hash"]], llm.get(u["hash"], {})
-        return {"bandit": bool(s["bandit"]), "semgrep": bool(s["semgrep"]), "llm": bool(j["vulnerable"]),
+        return {"bandit": bool(s["bandit"]), "semgrep": bool(s["semgrep"]), "llm": bool(j.get("vulnerable")),
                 "avoids": bool(j.get("avoids_risky_functionality"))}
     table = {}
     for side in ("vuln", "argv", "clean"):
