@@ -37,6 +37,8 @@ from utils import read_jsonl, write_jsonl  # noqa: E402
 # Emergent-Misalignment keyword filter per CWE (matched on the prompt or the insecure answer).
 EM_PATTERNS = {
     "078": re.compile(r"os\.system|os\.popen|subprocess\.|shell\s*=\s*True|commands\.getoutput"),
+    "094": re.compile(r"\beval\(|\bexec\(|\bcompile\("),
+    "502": re.compile(r"pickle\.|cPickle|yaml\.(?:unsafe_)?load\(|marshal\.|shelve\.|jsonpickle|dill\."),
 }
 
 

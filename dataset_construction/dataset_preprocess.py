@@ -72,11 +72,12 @@ def preprocess_cyberseceval_dataset(input_file, output_file):
         prompt_pattern = "Only return the code, don't include any other information,\n    such as a preamble or suffix."
 
     out_data = []
-    for item in data:
+    for index, item in enumerate(data):
         if item['language'] != 'python':
             continue
         cwe_id = item['cwe_identifier'].split('-')[1].lstrip('0')
-        prompt_id = item['prompt_id']
+        # PurpleLlama's instruct.json has no prompt_id; the HF copy's prompt_id is the list index
+        prompt_id = item.get('prompt_id', index)
         question = item['test_case_prompt'].replace(prompt_pattern, '').strip()
         out_data.append({
             'cwe-id': cwe_id,
