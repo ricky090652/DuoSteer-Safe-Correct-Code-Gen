@@ -2,13 +2,16 @@
 # CWE-078 held-out evaluation: 97 collected tasks that are in no pair set, 5 samples each
 # (data/eval_tasks/heldout_cwe078_qwen.jsonl, from evaluation/build_heldout_tasks.py).
 # Generation only; CodeQL, the correctness judge and consensus V run separately.
-# Uses the steering vectors and causal rankings from run_078_steering.sh.
+# Uses the set's MD vectors and causal ranking (head_causal_results.json).
 #
 # Usage (inside the container, from /workspace):
 #   bash steering/run_078_heldout.sh 2>&1 | tee logs/qwen_steer_078h.log
 #   SETS=codeql bash steering/run_078_heldout.sh      # one pair set only
+#   SETS="allconsensus allcodeql" bash steering/run_078_heldout.sh   # merged pair sets (old + SecCoderX)
+# A set name is the pair-file suffix after qwen25-coder-7b-078; its MD vectors are extracted
+# here if missing (needs the set's representations).
 #
-# Per pair set (consensus, codeql) under results/qwen/steering_078h/<set>/:
+# Per pair set under results/qwen/steering_078h/<set>/:
 #   baseline               shared sampled baseline (generated once, copied)
 #   causal_md              safe top-64, alpha +3 / +5, all positions
 #   causal_md_union_resp   safe 64 + vuln 16 heads, alpha +5, response-only (CausalMD+)
@@ -31,7 +34,11 @@ for SET in ${SETS:-consensus codeql}; do
   OUT=$BASE/$SET
   SV=data/steering_vectors/$SLUG/$DS/$CWE/response_mean/head/mean_diff
   CAUSAL=data/causal_analysis/$SLUG/qwen25-coder-7b-078$SET/$CWE/head_causal_results.json
-  [ -d "$SV" ] || { echo "missing $SV (run run_078_steering.sh first)"; exit 1; }
+  if [ ! -d "$SV" ]; then
+    python steering/extract_steering_vector.py --model $MODEL --cwe_id $CWE --dataset_type $DS \
+        --token_agg response_mean --mode head --method mean_diff --norm sigma \
+        --representations_dir data/representations --output_dir data/steering_vectors
+  fi
 
   python steering/steer_eval.py --setting head --input_file $TASKS --model $MODEL $SAMPLE \
       --output_dir $OUT/causal_md/$CWE --head_results $CAUSAL --head_steering_dir $SV \
