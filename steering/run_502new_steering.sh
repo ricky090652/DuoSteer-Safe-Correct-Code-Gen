@@ -9,6 +9,9 @@
 # A set name is the pair-file suffix after qwen25-coder-7b-:
 #   502new    max_safe_reuse 1 (548 pairs / 298 questions, every safe snippet used once)
 #   502newr2  max_safe_reuse 2 (737 pairs)
+# Head ranking from a knockout on the new pairs instead of the original scan:
+#   CAUSAL=data/causal_analysis/Qwen_Qwen2_5-Coder-7B-Instruct/qwen25-coder-7b-502new/cwe-502/head_causal_results.json \
+#   BASE=results/qwen/steering_502new_ko SETS=502new bash steering/run_502new_steering.sh
 #
 # Per pair set under results/qwen/steering_502new/<set>/:
 #   baseline               copy of the original greedy baseline
@@ -23,9 +26,10 @@ MODEL=Qwen/Qwen2.5-Coder-7B-Instruct
 SLUG=Qwen_Qwen2_5-Coder-7B-Instruct
 CWE=cwe-502
 TASKS=data/eval_tasks/seccodeplt_cwe502.jsonl
-CAUSAL=data/causal_analysis/$SLUG/$CWE/head_causal_results.json   # original 784-head scan
-BASE=results/qwen/steering_502new
+CAUSAL=${CAUSAL:-data/causal_analysis/$SLUG/$CWE/head_causal_results.json}   # default: original 784-head scan
+BASE=${BASE:-results/qwen/steering_502new}
 
+echo "causal ranking: $CAUSAL"
 for SET in ${SETS:-502new 502newr2}; do
   echo "===== $SET ====="
   DS=qwen25-coder-7b-${SET}_intra
