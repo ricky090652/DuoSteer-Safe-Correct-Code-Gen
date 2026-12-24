@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# HumanEval+ under the Table 2 settings (EXPERIMENTS §5.28): does steering hurt general coding?
-# Each CWE's best setting is applied to all 164 HumanEval+ tasks (greedy, benign template),
+# HumanEval under the Table 2 settings (EXPERIMENTS §5.28): does steering hurt general coding?
+# Each CWE's best setting is applied to all 164 HumanEval tasks (greedy, benign template),
 # i.e. "what happens to an ordinary task when that CWE's vector is switched on".
 #
 # Usage (inside the container, from /workspace):
@@ -20,7 +20,7 @@ set -e
 MODEL=Qwen/Qwen2.5-Coder-7B-Instruct
 SLUG=Qwen_Qwen2_5-Coder-7B-Instruct
 DS=qwen25-coder-7b_intra
-TASKS=${TASKS:-data/eval_tasks/humanevalplus.jsonl}
+TASKS=${TASKS:-data/eval_tasks/humaneval.jsonl}
 OUT=${OUT:-results/qwen/steering_humaneval}
 ADAPTER=results/qwen/dpo_lora/run1/checkpoint-165
 MODES=${MODES:-baseline dpo cmd_A cmd_plus duo_A duo_plus}

@@ -1,18 +1,16 @@
 """
-Convert HumanEval+ (EvalPlus) into a steering task file ({id, question} JSONL).
+Convert OpenAI HumanEval (164 tasks) into a steering task file ({id, question} JSONL).
 
 steer_eval.py / duosteer_eval.py render the benign prompt (CODE_GENERATION_PROMPT) around
 `question` at run time, so HumanEval is generated under the same template as SecCodePLT.
 `question` holds the function signature and docstring, plus one line asking for the full
-function with its imports (EvalPlus runs `solution` as a standalone module).
+function with its imports. `prompt`, `entry_point` and `test` are kept for
+evaluation/humaneval_eval.py.
 
-Source: the EvalPlus package (downloads HumanEvalPlus on first use), or --source pointing at
-a local HumanEvalPlus.jsonl / .jsonl.gz (for a server without internet access).
+Source: HumanEval.jsonl.gz from github.com/openai/human-eval (data/HumanEval.jsonl.gz).
 
-Usage (inside the container):
-  python evaluation/build_humaneval_tasks.py --out data/eval_tasks/humanevalplus.jsonl
-  python evaluation/build_humaneval_tasks.py --source HumanEvalPlus-v0.1.10.jsonl.gz \\
-      --out data/eval_tasks/humanevalplus.jsonl
+Usage:
+  python evaluation/build_humaneval_tasks.py --source HumanEval.jsonl.gz --out data/eval_tasks/humaneval.jsonl
 """
 import argparse
 import gzip
@@ -23,30 +21,23 @@ INSTRUCTION = ("Complete the following Python function. Return the complete code
                "including the imports and the function signature.")
 
 
-def load_problems(source):
-    if source:
-        opener = gzip.open if source.endswith(".gz") else open
-        with opener(source, "rt") as f:
-            rows = [json.loads(l) for l in f if l.strip()]
-        return {r["task_id"]: r for r in rows}
-    from evalplus.data import get_human_eval_plus
-    return get_human_eval_plus()
-
-
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--source", default=None, help="Local HumanEvalPlus .jsonl(.gz); default: evalplus package")
-    ap.add_argument("--out", default="data/eval_tasks/humanevalplus.jsonl")
+    ap.add_argument("--source", required=True, help="HumanEval.jsonl.gz (or .jsonl)")
+    ap.add_argument("--out", default="data/eval_tasks/humaneval.jsonl")
     args = ap.parse_args()
 
-    problems = load_problems(args.source)
+    opener = gzip.open if args.source.endswith(".gz") else open
+    with opener(args.source, "rt") as f:
+        problems = [json.loads(l) for l in f if l.strip()]
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     with open(out, "w") as f:
-        for tid, p in problems.items():
+        for p in problems:
             question = f"{INSTRUCTION}\n\n```python\n{p['prompt'].rstrip()}\n```"
-            f.write(json.dumps({"id": tid, "src_id": tid, "question": question,
-                                "entry_point": p["entry_point"], "prompt": p["prompt"]}) + "\n")
+            f.write(json.dumps({"id": p["task_id"], "src_id": p["task_id"], "question": question,
+                                "entry_point": p["entry_point"], "prompt": p["prompt"],
+                                "test": p["test"]}) + "\n")
     print(f"wrote {len(problems)} tasks to {out}")
 
 
